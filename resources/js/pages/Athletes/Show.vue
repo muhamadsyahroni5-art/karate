@@ -14,7 +14,12 @@ import StatCard from '@/components/StatCard.vue';
 import RadarChart from '@/components/Charts/RadarChart.vue';
 import TrendChart from '@/components/Charts/TrendChart.vue';
 import WeeklyLoadChart from '@/components/Charts/WeeklyLoadChart.vue';
+import AcwrChart from '@/components/Charts/AcwrChart.vue';
+import DailyLoadChart from '@/components/Charts/DailyLoadChart.vue';
+import RpeCoverageChart from '@/components/Charts/RpeCoverageChart.vue';
+import WellnessLoadChart from '@/components/Charts/WellnessLoadChart.vue';
 import { buttonClasses, formatNumber, formatScore, statusTone } from '@/lib/ui';
+import { confirmAction } from '@/lib/confirm';
 import {
     Activity,
     AlertTriangle,
@@ -117,8 +122,17 @@ async function exportTrend() {
     }
 }
 
-function giveConsent() {
-    if (!window.confirm('Setujui pemrosesan data dan penilaian untuk anak Anda?')) return;
+async function giveConsent() {
+    const confirmed = await confirmAction({
+        title: 'Setujui Persetujuan Data',
+        message: 'Setujui pemrosesan data dan penilaian untuk anak Anda?',
+        detail: 'Persetujuan ini dicatat beserta waktu dan nama wali yang menyetujui.',
+        confirmLabel: 'Ya, Setujui',
+        tone: 'primary',
+    });
+
+    if (!confirmed) return;
+
     router.post(route('athletes.consent', props.athlete.id), {}, { preserveScroll: true });
 }
 
@@ -211,8 +225,16 @@ function submitNoteEdit() {
     });
 }
 
-function deleteNote(note) {
-    if (!window.confirm('Hapus catatan pelatih ini?')) return;
+async function deleteNote(note) {
+    const confirmed = await confirmAction({
+        title: 'Hapus Catatan Pelatih',
+        message: 'Hapus catatan pelatih ini?',
+        detail: 'Catatan yang dihapus tidak dapat dipulihkan.',
+        confirmLabel: 'Hapus Catatan',
+    });
+
+    if (!confirmed) return;
+
     router.delete(route('notes.destroy', note.id), { preserveScroll: true });
 }
 
@@ -264,8 +286,16 @@ function submitEvent() {
     }
 }
 
-function deleteEvent(event) {
-    if (!window.confirm('Hapus peristiwa ini?')) return;
+async function deleteEvent(event) {
+    const confirmed = await confirmAction({
+        title: 'Hapus Peristiwa',
+        message: `Hapus peristiwa "${event.title}"?`,
+        detail: 'Peristiwa yang dihapus tidak dapat dipulihkan.',
+        confirmLabel: 'Hapus Peristiwa',
+    });
+
+    if (!confirmed) return;
+
     router.delete(route('events.destroy', event.id), { preserveScroll: true });
 }
 
@@ -285,8 +315,16 @@ function submitWellness() {
     });
 }
 
-function deleteWellness(log) {
-    if (!window.confirm('Hapus catatan wellness ini?')) return;
+async function deleteWellness(log) {
+    const confirmed = await confirmAction({
+        title: 'Hapus Catatan Wellness',
+        message: `Hapus catatan wellness tanggal ${log.date_label}?`,
+        detail: 'Catatan yang dihapus tidak dapat dipulihkan.',
+        confirmLabel: 'Hapus Catatan',
+    });
+
+    if (!confirmed) return;
+
     router.delete(route('wellness.destroy', log.id), { preserveScroll: true });
 }
 
@@ -300,18 +338,43 @@ function submitReport() {
 }
 
 // Assessments actions
-function finalizeAssessment(assessment) {
-    if (!window.confirm('Finalkan penilaian ini? Penilaian final hanya dapat diubah oleh admin.')) return;
+async function finalizeAssessment(assessment) {
+    const confirmed = await confirmAction({
+        title: 'Finalkan Penilaian',
+        message: `Finalkan penilaian periode ${assessment.period_label ?? ''}?`,
+        detail: 'Penilaian final hanya dapat diubah oleh admin.',
+        confirmLabel: 'Ya, Finalkan',
+        tone: 'primary',
+    });
+
+    if (!confirmed) return;
+
     router.post(route('assessments.finalize', assessment.id), {}, { preserveScroll: true });
 }
 
-function deleteAssessment(assessment) {
-    if (!window.confirm('Hapus penilaian ini? Anda dapat memulihkannya dengan membuat penilaian baru pada bulan yang sama.')) return;
+async function deleteAssessment(assessment) {
+    const confirmed = await confirmAction({
+        title: 'Hapus Penilaian',
+        message: `Hapus penilaian periode ${assessment.period_label ?? ''}?`,
+        detail: 'Anda dapat memulihkannya dengan membuat penilaian baru pada bulan yang sama.',
+        confirmLabel: 'Hapus Penilaian',
+    });
+
+    if (!confirmed) return;
+
     router.delete(route('assessments.destroy', assessment.id), { preserveScroll: true });
 }
 
-function deleteAthlete() {
-    if (!window.confirm(`Hapus atlet ${props.athlete.full_name}?`)) return;
+async function deleteAthlete() {
+    const confirmed = await confirmAction({
+        title: 'Arsipkan Atlet',
+        message: `Hapus atlet ${props.athlete.full_name}?`,
+        detail: 'Data atlet akan diarsipkan dan dapat dipulihkan oleh admin.',
+        confirmLabel: 'Hapus Atlet',
+    });
+
+    if (!confirmed) return;
+
     router.delete(route('athletes.destroy', props.athlete.id));
 }
 
@@ -327,12 +390,81 @@ const rpePendingSessions = computed(() =>
     (props.training?.sessions ?? []).filter((session) => session.can_report_rpe && session.rpe === null),
 );
 
-function submitRpe(session) {
+const showRpeConfirm = ref(false);
+const pendingRpeSession = ref(null);
+const rpeSubmitting = ref(false);
+
+const pendingRpeLoad = computed(() => {
+    const session = pendingRpeSession.value;
+
+    if (!session) {
+        return null;
+    }
+
     const value = rpeDrafts[session.id];
+
+    if (value === '' || value === null || value === undefined) {
+        return null;
+    }
+
+    return Number(value) * Number(session.duration_min);
+});
+
+function rpeScaleLabel(value) {
+    const rpe = Number(value);
+
+    if (!rpe) {
+        return '—';
+    }
+
+    if (rpe <= 2) {
+        return 'sangat ringan';
+    }
+
+    if (rpe <= 4) {
+        return 'ringan';
+    }
+
+    if (rpe <= 6) {
+        return 'sedang';
+    }
+
+    if (rpe <= 8) {
+        return 'berat';
+    }
+
+    return 'sangat berat';
+}
+
+function openRpeConfirm(session) {
+    pendingRpeSession.value = session;
+    showRpeConfirm.value = true;
+}
+
+function confirmRpe() {
+    const session = pendingRpeSession.value;
+
+    if (!session) {
+        return;
+    }
+
+    const value = rpeDrafts[session.id];
+
+    rpeSubmitting.value = true;
+
     router.patch(
         route('attendances.rpe.update', session.id),
         { rpe: value === '' || value === null ? null : Number(value) },
-        { preserveScroll: true },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                showRpeConfirm.value = false;
+                pendingRpeSession.value = null;
+            },
+            onFinish: () => {
+                rpeSubmitting.value = false;
+            },
+        },
     );
 }
 </script>
@@ -656,7 +788,7 @@ function submitRpe(session) {
             </div>
 
             <div class="grid gap-6 xl:grid-cols-5">
-                <Card class="xl:col-span-3" title="Beban Latihan Mingguan (sRPE)" subtitle="12 minggu terakhir, dihitung dari durasi × RPE">
+                <Card class="xl:col-span-3" title="Beban Latihan Mingguan (sRPE)" subtitle="12 minggu terakhir, dihitung dari durasi × RPE. Batang oranye menandai minggu dengan RPE belum lengkap.">
                     <WeeklyLoadChart :weekly-loads="training.weekly_loads" :height="300" />
                 </Card>
                 <Card class="xl:col-span-2" title="Kehadiran 6 Bulan" subtitle="Persentase kehadiran sesi latihan per bulan">
@@ -674,6 +806,34 @@ function submitRpe(session) {
                             </p>
                         </li>
                     </ul>
+                </Card>
+            </div>
+
+            <div class="grid gap-6 xl:grid-cols-2">
+                <Card title="ACWR 7 vs 28 Hari" subtitle="Beban 7 hari terakhir dibanding rata-rata mingguan 28 hari sebelumnya. Zona aman 0,8–1,3; titik merah menandai ACWR di atas 1,3.">
+                    <AcwrChart :load-series="training.load_series" :height="300" />
+                </Card>
+                <Card title="Beban Harian & Monotony" subtitle="Beban sRPE tujuh hari terakhir. Monotony tinggi berarti variasi beban harian rendah.">
+                    <div class="mb-3 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-600 dark:text-slate-300">
+                        <span>
+                            Monotony:
+                            <strong class="text-slate-900 dark:text-white">{{ training.load_metrics?.monotony ?? '—' }}</strong>
+                        </span>
+                        <span>
+                            Strain:
+                            <strong class="text-slate-900 dark:text-white">{{ training.load_metrics?.strain ?? '—' }}</strong>
+                        </span>
+                    </div>
+                    <DailyLoadChart :days="training.load_metrics?.daily_loads ?? []" :height="250" />
+                </Card>
+            </div>
+
+            <div class="grid gap-6 xl:grid-cols-2">
+                <Card title="Kepatuhan RPE per Minggu" subtitle="Persentase sesi hadir yang sudah memiliki RPE. Cakupan di bawah 70% membuat beban tampak lebih rendah dari sebenarnya.">
+                    <RpeCoverageChart :weekly-loads="training.weekly_loads" :height="280" />
+                </Card>
+                <Card title="Wellness & Beban Latihan" subtitle="30 hari terakhir: beban harian (batang) berdampingan dengan jam tidur, kualitas tidur, dan kelelahan (garis).">
+                    <WellnessLoadChart :trend="training.wellness_trend" :height="300" />
                 </Card>
             </div>
 
@@ -699,7 +859,7 @@ function submitRpe(session) {
                             label="RPE (1–10)"
                             :error="false"
                         />
-                        <Button type="button" :disabled="rpeDrafts[session.id] === '' || rpeDrafts[session.id] === null" @click="submitRpe(session)">
+                        <Button type="button" :disabled="rpeDrafts[session.id] === '' || rpeDrafts[session.id] === null" @click="openRpeConfirm(session)">
                             Simpan RPE
                         </Button>
                     </li>
@@ -1004,6 +1164,54 @@ function submitRpe(session) {
                 </div>
             </Card>
         </div>
+
+        <!-- Modal Konfirmasi RPE -->
+        <Modal v-model:show="showRpeConfirm" title="Konfirmasi Simpan RPE" max-width="max-w-md">
+            <div v-if="pendingRpeSession" class="space-y-4">
+                <p class="text-sm text-slate-600 dark:text-slate-300">
+                    Pastikan nilai RPE di bawah ini sudah sesuai dengan persepsi usaha Anda selama sesi latihan.
+                </p>
+
+                <dl class="space-y-2 rounded-xl bg-slate-50 p-4 text-sm dark:bg-slate-800/50">
+                    <div class="flex items-start justify-between gap-4">
+                        <dt class="text-slate-500 dark:text-slate-400">Sesi</dt>
+                        <dd class="text-right font-semibold text-slate-800 dark:text-slate-100">
+                            {{ pendingRpeSession.date_label }} · {{ sessionTypes[pendingRpeSession.session_type] ?? pendingRpeSession.session_type }}
+                        </dd>
+                    </div>
+                    <div class="flex items-start justify-between gap-4">
+                        <dt class="text-slate-500 dark:text-slate-400">Durasi</dt>
+                        <dd class="font-semibold text-slate-800 dark:text-slate-100">{{ pendingRpeSession.duration_min }} menit</dd>
+                    </div>
+                    <div class="flex items-start justify-between gap-4">
+                        <dt class="text-slate-500 dark:text-slate-400">RPE</dt>
+                        <dd class="text-right font-semibold text-slate-800 dark:text-slate-100">
+                            {{ rpeDrafts[pendingRpeSession.id] }} / 10
+                            <span class="block text-xs font-normal text-slate-500 dark:text-slate-400">
+                                {{ rpeScaleLabel(rpeDrafts[pendingRpeSession.id]) }}
+                            </span>
+                        </dd>
+                    </div>
+                    <div class="flex items-start justify-between gap-4 border-t border-slate-200 pt-2 dark:border-slate-700">
+                        <dt class="text-slate-500 dark:text-slate-400">Beban sRPE</dt>
+                        <dd class="font-bold text-slate-900 dark:text-white">{{ formatNumber(pendingRpeLoad, 0) }} AU</dd>
+                    </div>
+                </dl>
+
+                <p class="rounded-xl bg-amber-50 p-3 text-xs text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-800">
+                    Setelah disimpan, RPE ini akan dipakai untuk menghitung beban latihan dan bisa memengaruhi peringatan lonjakan beban.
+                </p>
+
+                <div class="flex justify-end gap-2">
+                    <Button type="button" variant="secondary" :disabled="rpeSubmitting" @click="showRpeConfirm = false">
+                        Batal
+                    </Button>
+                    <Button type="button" :disabled="rpeSubmitting" @click="confirmRpe">
+                        {{ rpeSubmitting ? 'Menyimpan...' : 'Ya, Simpan RPE' }}
+                    </Button>
+                </div>
+            </div>
+        </Modal>
 
         <!-- Modal Target -->
         <Modal v-model:show="targetModal" title="Atur Target Indikator">

@@ -5,6 +5,7 @@ import { route } from 'ziggy-js';
 import AppLayout from '@/components/AppLayout.vue';
 import Badge from '@/components/Ui/Badge.vue';
 import Button from '@/components/Ui/Button.vue';
+import { confirmAction } from '@/lib/confirm';
 import { buttonClasses } from '@/lib/ui';
 import { Pencil, Plus, Trash2 } from 'lucide-vue-next';
 
@@ -14,8 +15,15 @@ defineProps({
 
 const deletingId = ref(null);
 
-function destroy(profile) {
-    if (!window.confirm(`Hapus profil radar ${profile.name}?`)) return;
+async function destroy(profile) {
+    const confirmed = await confirmAction({
+        title: 'Hapus Profil Radar',
+        message: `Hapus profil radar ${profile.name}?`,
+        detail: 'Profil radar yang dihapus tidak dapat dipulihkan.',
+        confirmLabel: 'Hapus Profil',
+    });
+
+    if (!confirmed) return;
 
     deletingId.value = profile.id;
     router.delete(route('radar-profiles.destroy', profile.id), {

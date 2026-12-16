@@ -15,9 +15,10 @@ class TrainingLoadService
     }
 
     /**
-     * Beban latihan (sRPE) per minggu kalender (Senin-Minggu).
+     * Beban latihan (sRPE) per minggu kalender (Senin-Minggu), termasuk
+     * cakupan RPE agar minggu dengan data tidak lengkap bisa ditandai.
      *
-     * @return list<array{week_start: string, week_end: string, label: string, load: int, sessions: int, missing_rpe: int}>
+     * @return list<array{week_start: string, week_end: string, label: string, load: int, sessions: int, missing_rpe: int, rpe_coverage_percent: float}>
      */
     public function weeklyLoads(Athlete $athlete, int $weeks = 12, ?CarbonInterface $endDate = null): array
     {
@@ -52,6 +53,7 @@ class TrainingLoadService
                 'load' => 0,
                 'sessions' => 0,
                 'missing_rpe' => 0,
+                'rpe_coverage_percent' => 0.0,
             ];
         }
 
@@ -71,6 +73,14 @@ class TrainingLoadService
             }
 
             $buckets[$weekStart]['load'] += (int) $row->srpe_load;
+        }
+
+        foreach ($buckets as $key => $bucket) {
+            $sessionsWithRpe = $bucket['sessions'] - $bucket['missing_rpe'];
+
+            $buckets[$key]['rpe_coverage_percent'] = $bucket['sessions'] > 0
+                ? round(($sessionsWithRpe / $bucket['sessions']) * 100, 1)
+                : 0.0;
         }
 
         return array_values($buckets);
@@ -143,6 +153,7 @@ class TrainingLoadService
             $day = $anchor->copy()->subDays($i)->toDateString();
             $dailyLoads[$day] = [
                 'date' => $day,
+                'label' => $anchor->copy()->subDays($i)->locale('id')->translatedFormat('D'),
                 'load' => 0,
                 'sessions' => 0,
             ];
@@ -194,6 +205,67 @@ class TrainingLoadService
                 ? round(($sessionsWithRpe / $presentSessions) * 100, 1)
                 : 0.0,
         ];
+    }
+
+    /**
+     * Serial ACWR harian untuk grafik: beban 7 hari terakhir dibanding
+     * rata-rata mingguan 28 hari sebelumnya (hari ke-8 sampai ke-35).
+     *
+     * @return list<array{date: string, label: string, acute_load: int, chronic_weekly_load: float, ratio: float|null}>
+     */
+    public function loadSeries(Athlete $athlete, int $days = 90, ?CarbonInterface $endDate = null): array
+    {
+        $days = max(7, min(180, $days));
+        $anchor = Carbon::parse($endDate ?? now())->startOfDay();
+        $start = $anchor->copy()->subDays($days - 1);
+
+        $rows = $athlete->attendances()
+            ->join('training_sessions', 'training_sessions.id', '=', 'session_attendances.training_session_id')
+            ->whereBetween('training_sessions.session_date', [
+                $anchor->copy()->subDays($days + 33)->toDateString(),
+                $anchor->toDateString(),
+            ])
+            ->where('session_attendances.status', 'present')
+            ->whereNotNull('session_attendances.srpe_load')
+            ->get([
+                'training_sessions.session_date',
+                'session_attendances.srpe_load',
+            ]);
+
+        $loadsByDay = [];
+
+        foreach ($rows as $row) {
+            $day = Carbon::parse($row->session_date)->toDateString();
+            $loadsByDay[$day] = ($loadsByDay[$day] ?? 0) + (int) $row->srpe_load;
+        }
+
+        $series = [];
+
+        for ($i = 0; $i < $days; $i++) {
+            $day = $start->copy()->addDays($i);
+
+            $acuteLoad = 0;
+            for ($offset = 0; $offset < 7; $offset++) {
+                $acuteLoad += $loadsByDay[$day->copy()->subDays($offset)->toDateString()] ?? 0;
+            }
+
+            $chronicLoad = 0;
+            for ($offset = 7; $offset < 35; $offset++) {
+                $chronicLoad += $loadsByDay[$day->copy()->subDays($offset)->toDateString()] ?? 0;
+            }
+
+            $chronicWeeklyLoad = round($chronicLoad / 4, 2);
+
+            $series[] = [
+                'date' => $day->toDateString(),
+                'label' => $day->copy()->locale('id')->translatedFormat('d M'),
+                'acute_load' => $acuteLoad,
+                'chronic_weekly_load' => $chronicWeeklyLoad,
+                'ratio' => $chronicWeeklyLoad > 0 ? round($acuteLoad / $chronicWeeklyLoad, 2) : null,
+            ];
+        }
+
+        return $series;
     }
 
     /**

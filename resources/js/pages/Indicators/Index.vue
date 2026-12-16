@@ -5,6 +5,7 @@ import { route } from 'ziggy-js';
 import AppLayout from '@/components/AppLayout.vue';
 import Badge from '@/components/Ui/Badge.vue';
 import Button from '@/components/Ui/Button.vue';
+import { confirmAction } from '@/lib/confirm';
 import { buttonClasses } from '@/lib/ui';
 import { Pencil, Plus, Trash2 } from 'lucide-vue-next';
 
@@ -14,8 +15,15 @@ defineProps({
 
 const deletingId = ref(null);
 
-function destroy(indicator) {
-    if (!window.confirm(`Hapus indikator ${indicator.name}? Indikator yang sudah dipakai tidak dapat dihapus.`)) return;
+async function destroy(indicator) {
+    const confirmed = await confirmAction({
+        title: 'Hapus Indikator',
+        message: `Hapus indikator ${indicator.name}?`,
+        detail: 'Indikator yang sudah dipakai pada penilaian tidak dapat dihapus.',
+        confirmLabel: 'Hapus Indikator',
+    });
+
+    if (!confirmed) return;
 
     deletingId.value = indicator.id;
     router.delete(route('indicators.destroy', indicator.id), {

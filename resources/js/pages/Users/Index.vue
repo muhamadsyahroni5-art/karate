@@ -6,6 +6,7 @@ import AppLayout from '@/components/AppLayout.vue';
 import Badge from '@/components/Ui/Badge.vue';
 import Button from '@/components/Ui/Button.vue';
 import Pagination from '@/components/Ui/Pagination.vue';
+import { confirmAction } from '@/lib/confirm';
 import { buttonClasses } from '@/lib/ui';
 import { Plus, Search, Trash2 } from 'lucide-vue-next';
 
@@ -29,8 +30,15 @@ function applyFilters() {
 
 const deletingId = ref(null);
 
-function destroy(user) {
-    if (!window.confirm(`Hapus pengguna ${user.name}?`)) return;
+async function destroy(user) {
+    const confirmed = await confirmAction({
+        title: 'Hapus Pengguna',
+        message: `Hapus pengguna ${user.name}?`,
+        detail: 'Akun yang dihapus tidak dapat dipulihkan. Pastikan data terkait sudah dialihkan.',
+        confirmLabel: 'Hapus Pengguna',
+    });
+
+    if (!confirmed) return;
 
     deletingId.value = user.id;
     router.delete(route('users.destroy', user.id), {

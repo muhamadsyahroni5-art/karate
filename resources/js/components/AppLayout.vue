@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { route } from 'ziggy-js';
+import ConfirmDialog from '@/components/Ui/ConfirmDialog.vue';
 import {
     Activity,
     AlertTriangle,
@@ -334,5 +335,8 @@ function closeSidebar() {
                 </div>
             </TransitionGroup>
         </div>
+
+        <!-- Dialog konfirmasi global -->
+        <ConfirmDialog />
     </div>
 </template>

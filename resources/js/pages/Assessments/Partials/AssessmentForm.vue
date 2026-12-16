@@ -9,6 +9,7 @@ import Input from '@/components/Ui/Input.vue';
 import Select from '@/components/Ui/Select.vue';
 import Textarea from '@/components/Ui/Textarea.vue';
 import { buttonClasses, formatScore, statusTone } from '@/lib/ui';
+import { confirmAction } from '@/lib/confirm';
 import { AlertTriangle, Calculator, CheckCircle2, Info, RotateCcw } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -121,12 +122,26 @@ function previewTone(score) {
     return 'red';
 }
 
-function submit() {
+async function submit() {
     serverError.value = '';
 
     if (form.status === 'final' && missingIndicators.value.length > 0) {
         serverError.value = `Penilaian final membutuhkan nilai untuk semua indikator: ${missingIndicators.value.join(', ')}.`;
         return;
+    }
+
+    if (form.status === 'final') {
+        const confirmed = await confirmAction({
+            title: 'Finalkan Penilaian',
+            message: `Simpan dan finalkan penilaian ${props.periodLabel}?`,
+            detail: 'Setelah final, penilaian hanya dapat diubah oleh admin.',
+            confirmLabel: 'Ya, Finalkan',
+            tone: 'primary',
+        });
+
+        if (!confirmed) {
+            return;
+        }
     }
 
     const payload = {};

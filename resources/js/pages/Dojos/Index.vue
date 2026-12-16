@@ -4,6 +4,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { route } from 'ziggy-js';
 import AppLayout from '@/components/AppLayout.vue';
 import Button from '@/components/Ui/Button.vue';
+import { confirmAction } from '@/lib/confirm';
 import { buttonClasses } from '@/lib/ui';
 import { Building2, Plus, Trash2, Users } from 'lucide-vue-next';
 
@@ -14,8 +15,15 @@ defineProps({
 
 const deletingId = ref(null);
 
-function destroy(dojo) {
-    if (!window.confirm(`Hapus dojo ${dojo.name}?`)) return;
+async function destroy(dojo) {
+    const confirmed = await confirmAction({
+        title: 'Hapus Dojo',
+        message: `Hapus dojo ${dojo.name}?`,
+        detail: 'Dojo yang masih memiliki data terkait mungkin tidak dapat dihapus.',
+        confirmLabel: 'Hapus Dojo',
+    });
+
+    if (!confirmed) return;
 
     deletingId.value = dojo.id;
     router.delete(route('dojos.destroy', dojo.id), {

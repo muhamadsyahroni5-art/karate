@@ -277,6 +277,8 @@ class AnalyticsService
         $weeklyLoads = $this->load->weeklyLoads($athlete, 12);
         $loadWarning = $this->load->checkLoadSpike($athlete);
         $loadMetrics = $this->load->loadMetrics($athlete);
+        $loadSeries = $this->load->loadSeries($athlete, 90);
+        $wellnessTrend = $this->wellnessTrend($athlete, 30);
 
         $attendance = [];
         for ($i = 5; $i >= 0; $i--) {
@@ -337,6 +339,8 @@ class AnalyticsService
             'weekly_loads' => $weeklyLoads,
             'load_warning' => $loadWarning,
             'load_metrics' => $loadMetrics,
+            'load_series' => $loadSeries,
+            'wellness_trend' => $wellnessTrend,
             'rpe_pending_count' => collect($sessions)
                 ->filter(fn (array $session) => $session['can_report_rpe'] && $session['rpe'] === null)
                 ->count(),
@@ -344,6 +348,58 @@ class AnalyticsService
             'sessions' => $sessions,
             'wellness' => $wellness,
         ];
+    }
+
+    /**
+     * Tren 30 hari beban harian dan wellness untuk grafik gabungan.
+     *
+     * @return list<array{date: string, label: string, load: int, sleep_hours: float|null, sleep_quality: int|null, fatigue: int|null}>
+     */
+    private function wellnessTrend(Athlete $athlete, int $days = 30): array
+    {
+        $anchor = now()->startOfDay();
+        $start = $anchor->copy()->subDays($days - 1);
+
+        $loadRows = $athlete->attendances()
+            ->join('training_sessions', 'training_sessions.id', '=', 'session_attendances.training_session_id')
+            ->whereBetween('training_sessions.session_date', [$start->toDateString(), $anchor->toDateString()])
+            ->where('session_attendances.status', 'present')
+            ->whereNotNull('session_attendances.srpe_load')
+            ->get([
+                'training_sessions.session_date',
+                'session_attendances.srpe_load',
+            ]);
+
+        $loadsByDay = [];
+
+        foreach ($loadRows as $row) {
+            $day = Carbon::parse($row->session_date)->toDateString();
+            $loadsByDay[$day] = ($loadsByDay[$day] ?? 0) + (int) $row->srpe_load;
+        }
+
+        $wellnessByDay = $athlete->wellnessLogs()
+            ->whereBetween('log_date', [$start->toDateString(), $anchor->toDateString()])
+            ->get()
+            ->keyBy(fn ($log) => $log->log_date->toDateString());
+
+        $series = [];
+
+        for ($i = 0; $i < $days; $i++) {
+            $day = $start->copy()->addDays($i);
+            $key = $day->toDateString();
+            $log = $wellnessByDay->get($key);
+
+            $series[] = [
+                'date' => $key,
+                'label' => $day->copy()->locale('id')->translatedFormat('d M'),
+                'load' => $loadsByDay[$key] ?? 0,
+                'sleep_hours' => $log?->sleep_hours !== null ? (float) $log->sleep_hours : null,
+                'sleep_quality' => $log?->sleep_quality,
+                'fatigue' => $log?->fatigue,
+            ];
+        }
+
+        return $series;
     }
 
     /**

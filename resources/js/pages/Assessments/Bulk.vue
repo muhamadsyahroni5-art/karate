@@ -7,6 +7,7 @@ import Card from '@/components/Ui/Card.vue';
 import Badge from '@/components/Ui/Badge.vue';
 import Button from '@/components/Ui/Button.vue';
 import { buttonClasses, formatScore, statusTone } from '@/lib/ui';
+import { confirmAction } from '@/lib/confirm';
 import { ClipboardList, Download, FileText, Info, Upload, Users } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -62,7 +63,19 @@ function applyFilters() {
     );
 }
 
-function submitBulk() {
+async function submitBulk() {
+    const filled = filledCount();
+
+    const confirmed = await confirmAction({
+        title: 'Simpan Nilai Massal',
+        message: `Simpan nilai untuk ${filled} atlet?`,
+        detail: `Nilai akan disimpan sebagai draf untuk periode ${props.period_label}. Penilaian final dilewati.`,
+        confirmLabel: 'Ya, Simpan',
+        tone: 'primary',
+    });
+
+    if (!confirmed) return;
+
     bulkForm.post(route('bulk-assessments.store'), {
         preserveScroll: true,
     });
@@ -72,7 +85,17 @@ function onFileChange(event) {
     importForm.file = event.target.files?.[0] ?? null;
 }
 
-function submitImport() {
+async function submitImport() {
+    const confirmed = await confirmAction({
+        title: 'Impor Nilai dari CSV',
+        message: `Impor nilai dari berkas ${importForm.file?.name ?? 'CSV'}?`,
+        detail: `Nilai akan disimpan sebagai draf untuk periode ${props.period_label}. Penilaian final dilewati.`,
+        confirmLabel: 'Ya, Impor',
+        tone: 'primary',
+    });
+
+    if (!confirmed) return;
+
     importForm.post(route('bulk-assessments.import'), {
         forceFormData: true,
         preserveScroll: true,

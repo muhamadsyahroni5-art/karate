@@ -7,6 +7,7 @@ import Badge from '@/components/Ui/Badge.vue';
 import Button from '@/components/Ui/Button.vue';
 import Pagination from '@/components/Ui/Pagination.vue';
 import { statusTone } from '@/lib/ui';
+import { confirmAction } from '@/lib/confirm';
 import { AlertTriangle, Bell, CheckCheck, RefreshCw } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -32,7 +33,17 @@ function runCheck() {
     router.post(route('alerts.check'), {}, { preserveScroll: true });
 }
 
-function markAllRead() {
+async function markAllRead() {
+    const confirmed = await confirmAction({
+        title: 'Tandai Semua Dibaca',
+        message: 'Tandai semua peringatan sebagai sudah dibaca?',
+        detail: 'Tindakan ini berlaku untuk semua peringatan yang tampil, bukan hanya halaman ini.',
+        confirmLabel: 'Ya, Tandai Semua',
+        tone: 'primary',
+    });
+
+    if (!confirmed) return;
+
     router.post(route('alerts.read-all'), {}, { preserveScroll: true });
 }
 

@@ -406,6 +406,55 @@ class AlertTest extends TestCase
         $this->assertEqualsWithDelta(83.3, $metrics['rpe_coverage_percent'], 0.1);
     }
 
+    public function test_load_series_and_weekly_rpe_coverage_expose_chart_data(): void
+    {
+        $dojo = Dojo::factory()->create();
+        $coach = $this->userWithRole('coach', $dojo);
+        $athlete = Athlete::factory()->create([
+            'dojo_id' => $dojo->id,
+            'coach_id' => $coach->id,
+            'status' => 'active',
+        ]);
+
+        $anchor = Carbon::parse('2026-03-18');
+
+        $this->createLoad($athlete, '2026-02-20', 100, 4);
+        $this->createLoad($athlete, '2026-03-16', 100, 4);
+        $this->createLoad($athlete, '2026-03-17', 100, 5);
+
+        $session = TrainingSession::factory()->create([
+            'dojo_id' => $dojo->id,
+            'coach_id' => $coach->id,
+            'session_date' => '2026-03-18',
+            'duration_min' => 100,
+        ]);
+        SessionAttendance::create([
+            'training_session_id' => $session->id,
+            'athlete_id' => $athlete->id,
+            'status' => 'present',
+            'rpe' => null,
+        ]);
+
+        $service = app(TrainingLoadService::class);
+
+        $series = $service->loadSeries($athlete, 7, $anchor);
+
+        $this->assertCount(7, $series);
+        $this->assertSame('2026-03-12', $series[0]['date']);
+        $this->assertSame('2026-03-18', $series[6]['date']);
+        $this->assertSame(900, $series[6]['acute_load']);
+        $this->assertSame(100.0, (float) $series[6]['chronic_weekly_load']);
+        $this->assertSame(9.0, (float) $series[6]['ratio']);
+
+        $weeks = $service->weeklyLoads($athlete, 1, $anchor);
+
+        $this->assertCount(1, $weeks);
+        $this->assertSame(900, $weeks[0]['load']);
+        $this->assertSame(3, $weeks[0]['sessions']);
+        $this->assertSame(1, $weeks[0]['missing_rpe']);
+        $this->assertEqualsWithDelta(66.7, $weeks[0]['rpe_coverage_percent'], 0.1);
+    }
+
     public function test_athlete_threshold_override_triggers_alert_at_lower_increase(): void
     {
         $dojo = Dojo::factory()->create();

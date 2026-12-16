@@ -7,6 +7,7 @@ import Badge from '@/components/Ui/Badge.vue';
 import Button from '@/components/Ui/Button.vue';
 import Pagination from '@/components/Ui/Pagination.vue';
 import { buttonClasses, formatScore, statusTone } from '@/lib/ui';
+import { confirmAction } from '@/lib/confirm';
 import { ClipboardList, Plus, Search, User } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -43,8 +44,15 @@ function resetFilters() {
 
 const deletingId = ref(null);
 
-function destroy(athlete) {
-    if (!window.confirm(`Hapus atlet ${athlete.full_name}? Data akan diarsipkan dan dapat dipulihkan oleh admin.`)) {
+async function destroy(athlete) {
+    const confirmed = await confirmAction({
+        title: 'Arsipkan Atlet',
+        message: `Hapus atlet ${athlete.full_name}?`,
+        detail: 'Data akan diarsipkan dan dapat dipulihkan oleh admin.',
+        confirmLabel: 'Hapus Atlet',
+    });
+
+    if (!confirmed) {
         return;
     }
 
